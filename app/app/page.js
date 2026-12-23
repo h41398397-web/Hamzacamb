@@ -1,19 +1,60 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function Home() {
   const [page, setPage] = useState("الرئيسية");
   const [tasks, setTasks] = useState([]);
   const [task, setTask] = useState("");
+  const [camps, setCamps] = useState([]);
   const [camp, setCamp] = useState("");
+  const [seconds, setSeconds] = useState(1500);
+  const [running, setRunning] = useState(false);
 
   const completed = tasks.filter(t => t.done).length;
+  const xp = completed * 10;
+
+  useEffect(() => {
+    if (!running) return;
+
+    const timer = setInterval(() => {
+      setSeconds(s => {
+        if (s <= 1) {
+          setRunning(false);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [running]);
 
   function addTask() {
     if (!task.trim()) return;
-    setTasks([...tasks, { id: Date.now(), name: task, done: false }]);
+    setTasks([...tasks, {
+      id: Date.now(),
+      name: task,
+      done: false
+    }]);
     setTask("");
+  }
+
+  function addCamp() {
+    if (!camp.trim()) return;
+
+    setCamps([...camps, {
+      id: Date.now(),
+      name: camp
+    }]);
+
+    setCamp("");
+  }
+
+  function formatTime() {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
   return (
@@ -52,9 +93,10 @@ export default function Home() {
               </div>
               <div className="card">
                 <p className="muted">نقاط XP</p>
-                <h2>{completed * 10}</h2>
+                <h2>{xp}</h2>
               </div>
             </div>
+
             <div className="section">
               <h2>ابدأ رحلتك</h2>
               <p className="muted">نظّم وقتك، أنجز أهدافك، وارتقِ بمستواك.</p>
@@ -104,24 +146,52 @@ export default function Home() {
         {page === "التركيز" && (
           <div className="section">
             <h2>مساحة التركيز</h2>
-            <p className="muted">استعد لجلسة إنجاز جديدة.</p>
-            <h1>25:00</h1>
-            <p className="muted">سيتم إضافة المؤقت الفعلي في المرحلة التالية.</p>
+            <h1 style={{ fontSize: 65 }}>{formatTime()}</h1>
+
+            <button className="primary" onClick={() => setRunning(!running)}>
+              {running ? "إيقاف مؤقت" : "ابدأ التركيز"}
+            </button>
+
+            <button
+              onClick={() => {
+                setRunning(false);
+                setSeconds(1500);
+              }}
+              style={{ marginRight: 10 }}
+            >
+              إعادة ضبط
+            </button>
+
+            <p className="muted">جلسة تركيز لمدة 25 دقيقة.</p>
           </div>
         )}
 
         {page === "الكامبات" && (
           <div className="section">
             <h2>كامباتي</h2>
-            <input value={camp} onChange={e => setCamp(e.target.value)} placeholder="اسم الكامب الجديد..." />
-            <button className="primary" onClick={() => {
-              if (camp.trim()) {
-                alert("تم إنشاء الكامب: " + camp);
-                setCamp("");
-              }
-            }}>
+
+            <input
+              value={camp}
+              onChange={e => setCamp(e.target.value)}
+              placeholder="اسم الكامب الجديد..."
+            />
+
+            <button className="primary" onClick={addCamp}>
               إنشاء كامب
             </button>
+
+            {camps.map(c => (
+              <div key={c.id} className="card" style={{ marginTop: 12 }}>
+                <h3>{c.name}</h3>
+                <button onClick={() => setCamps(camps.filter(x => x.id !== c.id))}>
+                  حذف الكامب
+                </button>
+              </div>
+            ))}
+
+            {camps.length === 0 && (
+              <p className="muted">لم تنشئ أي كامب بعد.</p>
+            )}
           </div>
         )}
 
@@ -131,7 +201,8 @@ export default function Home() {
             <p>المهام: {tasks.length}</p>
             <p>المكتملة: {completed}</p>
             <p>نسبة الإنجاز: {tasks.length ? Math.round(completed / tasks.length * 100) : 0}%</p>
-            <p>XP: {completed * 10}</p>
+            <p>XP: {xp}</p>
+            <p>عدد الكامبات: {camps.length}</p>
           </div>
         )}
       </main>

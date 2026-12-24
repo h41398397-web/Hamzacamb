@@ -1,11 +1,13 @@
+```jsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../../lib/supabase";
 
 export default function Home() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(false);
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -53,6 +55,77 @@ export default function Home() {
     };
   }, []);
 
+  // تحميل بيانات المستخدم
+  const loadData = useCallback(async () => {
+    if (!user) return;
+
+    setDataLoading(true);
+
+    try {
+      const [tasksResult, campsResult, goalsResult] = await Promise.all([
+        supabase
+          .from("tasks")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: true }),
+
+        supabase
+          .from("camps")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false }),
+
+        supabase
+          .from("camp_goals")
+          .select("*")
+          .eq("user_id", user.id)
+      ]);
+
+      if (tasksResult.error) throw tasksResult.error;
+      if (campsResult.error) throw campsResult.error;
+      if (goalsResult.error) throw goalsResult.error;
+
+      setTasks(
+        tasksResult.data.map(t => ({
+          id: t.id,
+          name: t.title,
+          done: t.completed
+        }))
+      );
+
+      setCamps(
+        campsResult.data.map(c => ({
+          id: c.id,
+          name: c.name,
+          days: c.duration,
+          createdAt: new Date(c.start_date).getTime(),
+          goals: goalsResult.data
+            .filter(g => g.camp_id === c.id)
+            .map(g => ({
+              id: g.id,
+              name: g.title,
+              done: g.completed
+            }))
+        }))
+      );
+    } catch (error) {
+      console.error("Load error:", error);
+      alert("حدث خطأ أثناء تحميل البيانات: " + error.message);
+    } finally {
+      setDataLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      loadData();
+    } else {
+      setTasks([]);
+      setCamps([]);
+    }
+  }, [user, loadData]);
+
+  // المؤقت
   useEffect(() => {
     if (!running || !user) return;
 
@@ -151,6 +224,7 @@ export default function Home() {
 
   async function handleLogout() {
     setRunning(false);
+
     const { error } = await supabase.auth.signOut();
 
     if (error) {
@@ -167,37 +241,129 @@ export default function Home() {
   const xp = completed * 10;
   const totalFocusMinutes = Math.floor(focusSeconds / 60);
 
-  function addTask() {
-    if (!task.trim()) return;
+  // إضافة مهمة
+  async function addTask() {
+    if (!task.trim() || !user) return;
+
+    const { data, error } = await supabase
+      .from("tasks")
+      .insert({
+        user_id: user.id,
+        title: task.trim(),
+        completed: false
+      })
+      .select()
+      .single();
+
+    if (error) {
+      alert("تعذر إضافة المهمة: " + error.message);
+      return;
+    }
+
     setTasks(prev => [
       ...prev,
-      { id: Date.now(), name: task, done: false }
+      { id: data.id, name: data.title, done: data.completed }
     ]);
+
     setTask("");
   }
 
-  function addCamp() {
-    if (!campName.trim() || Number(campDays) < 1) return;
+  // تغيير حالة المهمة
+  async function toggleTask(taskId, currentDone) {
+    const { error } = await supabase
+      .from("tasks")
+      .update({ completed: !currentDone })
+      .eq("id", taskId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      alert("تعذر تحديث المهمة: " + error.message);
+      return;
+    }
+
+    setTasks(prev =>
+      prev.map(t =>
+        t.id === taskId ? { ...t, done: !currentDone } : t
+      )
+    );
+  }
+
+  // حذف مهمة
+  async function deleteTask(taskId) {
+    const { error } = await supabase
+      .from("tasks")
+      .delete()
+      .eq("id", taskId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      alert("تعذر حذف المهمة: " + error.message);
+      return;
+    }
+
+    setTasks(prev => prev.filter(t => t.id !== taskId));
+  }
+
+  // إنشاء كامب
+  async function addCamp() {
+    if (!campName.trim() || Number(campDays) < 1 || !user) return;
+
+    const { data: camp, error } = await supabase
+      .from("camps")
+      .insert({
+        user_id: user.id,
+        name: campName.trim(),
+        duration: Number(campDays),
+        start_date: new Date().toISOString().slice(0, 10)
+      })
+      .select()
+      .single();
+
+    if (error) {
+      alert("تعذر إنشاء الكامب: " + error.message);
+      return;
+    }
 
     const goals = campGoals
       .split("\n")
       .map(g => g.trim())
-      .filter(Boolean)
-      .map((g, i) => ({
-        id: Date.now() + i,
-        name: g,
-        done: false
-      }));
+      .filter(Boolean);
+
+    let savedGoals = [];
+
+    if (goals.length) {
+      const { data, error: goalsError } = await supabase
+        .from("camp_goals")
+        .insert(
+          goals.map(g => ({
+            user_id: user.id,
+            camp_id: camp.id,
+            title: g,
+            completed: false
+          }))
+        )
+        .select();
+
+      if (goalsError) {
+        alert("تم إنشاء الكامب لكن تعذر حفظ الأهداف: " + goalsError.message);
+      } else {
+        savedGoals = data.map(g => ({
+          id: g.id,
+          name: g.title,
+          done: g.completed
+        }));
+      }
+    }
 
     setCamps(prev => [
-      ...prev,
       {
-        id: Date.now(),
-        name: campName,
-        days: Number(campDays),
-        createdAt: Date.now(),
-        goals
-      }
+        id: camp.id,
+        name: camp.name,
+        days: camp.duration,
+        createdAt: new Date(camp.start_date).getTime(),
+        goals: savedGoals
+      },
+      ...prev
     ]);
 
     setCampName("");
@@ -206,36 +372,104 @@ export default function Home() {
     alert("تم إنشاء الكامب بنجاح 🏕️");
   }
 
-  function addGoal(campId) {
+  // إضافة هدف
+  async function addGoal(campId) {
     const goalName = goalInputs[campId]?.trim();
-    if (!goalName) return;
 
-    setCamps(prev => prev.map(c =>
-      c.id === campId
-        ? {
-            ...c,
-            goals: [
-              ...c.goals,
-              { id: Date.now(), name: goalName, done: false }
-            ]
-          }
-        : c
-    ));
+    if (!goalName || !user) return;
+
+    const { data, error } = await supabase
+      .from("camp_goals")
+      .insert({
+        user_id: user.id,
+        camp_id: campId,
+        title: goalName,
+        completed: false
+      })
+      .select()
+      .single();
+
+    if (error) {
+      alert("تعذر إضافة الهدف: " + error.message);
+      return;
+    }
+
+    setCamps(prev =>
+      prev.map(c =>
+        c.id === campId
+          ? {
+              ...c,
+              goals: [
+                ...c.goals,
+                { id: data.id, name: data.title, done: data.completed }
+              ]
+            }
+          : c
+      )
+    );
 
     setGoalInputs(prev => ({ ...prev, [campId]: "" }));
   }
 
-  function toggleGoal(campId, goalId) {
-    setCamps(prev => prev.map(c =>
-      c.id === campId
-        ? {
-            ...c,
-            goals: c.goals.map(g =>
-              g.id === goalId ? { ...g, done: !g.done } : g
-            )
-          }
-        : c
-    ));
+  // تغيير حالة الهدف
+  async function toggleGoal(campId, goalId) {
+    const camp = camps.find(c => c.id === campId);
+    const goal = camp?.goals.find(g => g.id === goalId);
+
+    if (!goal) return;
+
+    const { error } = await supabase
+      .from("camp_goals")
+      .update({ completed: !goal.done })
+      .eq("id", goalId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      alert("تعذر تحديث الهدف: " + error.message);
+      return;
+    }
+
+    setCamps(prev =>
+      prev.map(c =>
+        c.id === campId
+          ? {
+              ...c,
+              goals: c.goals.map(g =>
+                g.id === goalId ? { ...g, done: !goal.done } : g
+              )
+            }
+          : c
+      )
+    );
+  }
+
+  // حذف كامب وأهدافه
+  async function deleteCamp(campId) {
+    if (!confirm("هل تريد حذف هذا الكامب؟")) return;
+
+    const { error: goalsError } = await supabase
+      .from("camp_goals")
+      .delete()
+      .eq("camp_id", campId)
+      .eq("user_id", user.id);
+
+    if (goalsError) {
+      alert("تعذر حذف أهداف الكامب: " + goalsError.message);
+      return;
+    }
+
+    const { error } = await supabase
+      .from("camps")
+      .delete()
+      .eq("id", campId)
+      .eq("user_id", user.id);
+
+    if (error) {
+      alert("تعذر حذف الكامب: " + error.message);
+      return;
+    }
+
+    setCamps(prev => prev.filter(c => c.id !== campId));
   }
 
   function formatTime() {
@@ -403,6 +637,8 @@ export default function Home() {
           </p>
         </header>
 
+        {dataLoading && <p className="muted">جاري تحميل بياناتك...</p>}
+
         {page === "الرئيسية" && (
           <>
             <div className="cards">
@@ -446,18 +682,14 @@ export default function Home() {
                   <input
                     type="checkbox"
                     checked={t.done}
-                    onChange={() => setTasks(prev =>
-                      prev.map(x => x.id === t.id ? { ...x, done: !x.done } : x)
-                    )}
+                    onChange={() => toggleTask(t.id, t.done)}
                     style={{ width: "auto", marginLeft: 10 }}
                   />
                   <span style={{ textDecoration: t.done ? "line-through" : "none" }}>
                     {t.name}
                   </span>
                 </label>
-                <button onClick={() => setTasks(prev => prev.filter(x => x.id !== t.id))}>
-                  حذف
-                </button>
+                <button onClick={() => deleteTask(t.id)}>حذف</button>
               </div>
             ))}
           </div>
@@ -588,14 +820,7 @@ export default function Home() {
                   />
 
                   <button className="primary" onClick={() => addGoal(c.id)}>إضافة هدف</button>
-                  <button
-                    onClick={() => {
-                      if (confirm("هل تريد حذف هذا الكامب؟")) {
-                        setCamps(prev => prev.filter(x => x.id !== c.id));
-                      }
-                    }}
-                    style={{ marginRight: 10 }}
-                  >
+                  <button onClick={() => deleteCamp(c.id)} style={{ marginRight: 10 }}>
                     حذف الكامب
                   </button>
                 </div>
@@ -627,3 +852,4 @@ export default function Home() {
     </div>
   );
 }
+```

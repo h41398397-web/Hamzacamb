@@ -1,312 +1,379 @@
-```jsx
+
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
+
+const initialTabs = [
+  "الرئيسية", "المهام", "الكامبات", "التركيز",
+  "الملاحظات", "التقويم", "حسابي"
+];
 
 export default function Home() {
   const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState({ xp: 0, level: 1 });
   const [loading, setLoading] = useState(true);
-  const [dataLoading, setDataLoading] = useState(false);
-  const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("الرئيسية");
   const [message, setMessage] = useState("");
 
-  const [name, setName] = useState("");
+  const [authMode, setAuthMode] = useState("login");
+  const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [identifier, setIdentifier] = useState("");
 
-  const [page, setPage] = useState("الرئيسية");
   const [tasks, setTasks] = useState([]);
-  const [task, setTask] = useState("");
+  const [taskTitle, setTaskTitle] = useState("");
+
   const [camps, setCamps] = useState([]);
   const [campName, setCampName] = useState("");
-  const [campDays, setCampDays] = useState(7);
+  const [campDays, setCampDays] = useState("7");
   const [campGoals, setCampGoals] = useState("");
-  const [goalInputs, setGoalInputs] = useState({});
+
+  const [notes, setNotes] = useState([]);
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
+  const [editingNote, setEditingNote] = useState(null);
+
+  const [events, setEvents] = useState([]);
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDate, setEventDate] = useState("");
 
   const [timerMinutes, setTimerMinutes] = useState(25);
-  const [customMinutes, setCustomMinutes] = useState(30);
-  const [seconds, setSeconds] = useState(1500);
+  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
-  const [focusSeconds, setFocusSeconds] = useState(0);
+  const [selectedCamp, setSelectedCamp] = useState("");
+
+  const [profileName, setProfileName] = useState("");
+
+  const xpLevel = Math.floor((profile.xp || 0) / 100) + 1;
+  const xpProgress = (profile.xp || 0) % 100;
+
+  const inputStyle = {
+    width: "100%",
+    boxSizing: "border-box",
+    background: "#111827",
+    color: "#f9fafb",
+    border: "1px solid #30394b",
+    borderRadius: 11,
+    padding: "13px 14px",
+    margin: "7px 0 14px",
+    fontSize: 15,
+    outline: "none"
+  };
+
+  const buttonStyle = {
+    background: "#8b5cf6",
+    color: "white",
+    border: 0,
+    borderRadius: 10,
+    padding: "11px 16px",
+    cursor: "pointer",
+    fontWeight: 700
+  };
+
+  const cardStyle = {
+    background: "#171e2b",
+    border: "1px solid #283448",
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 15
+  };
+
+  const muted = { color: "#9ca3af" };
+
+  function notify(text) {
+    setMessage(text);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function loadData(currentUser) {
+    const uid = currentUser.id;
+
+    const results = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", uid).maybeSingle(),
+      supabase.from("tasks").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
+      supabase.from("camps").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
+      supabase.from("camp_goals").select("*").eq("user_id", uid),
+      supabase.from("notes").select("*").eq("user_id", uid).order("updated_at", { ascending: false }),
+      supabase.from("calendar_events").select("*").eq("user_id", uid).order("event_date", { ascending: true })
+    ]);
+
+    const [p, t, c, g, n, e] = results;
+
+    if (p.error) notify("خطأ تحميل الملف الشخصي: " + p.error.message);
+    if (t.error) notify("خطأ تحميل المهام: " + t.error.message);
+    if (c.error) notify("خطأ تحميل الكامبات: " + c.error.message);
+    if (g.error) notify("خطأ تحميل الأهداف: " + g.error.message);
+    if (n.error) notify("خطأ تحميل الملاحظات: " + n.error.message);
+    if (e.error) notify("خطأ تحميل التقويم: " + e.error.message);
+
+    if (p.data) {
+      setProfile({
+        xp: Number(p.data.xp || 0),
+        level: Number(p.data.level || 1)
+      });
+      setProfileName(p.data.full_name || currentUser.user_metadata?.full_name || "");
+    }
+
+    if (t.data) {
+      setTasks(t.data.map(x => ({
+        id: x.id,
+        name: x.title,
+        done: x.completed
+      })));
+    }
+
+    if (c.data) {
+      setCamps(c.data.map(x => ({
+        id: x.id,
+        name: x.name,
+        days: x.duration,
+        startDate: x.start_date,
+        goals: (g.data || [])
+          .filter(goal => goal.camp_id === x.id)
+          .map(goal => ({
+            id: goal.id,
+            name: goal.title,
+            done: goal.completed
+          }))
+      })));
+    }
+
+    if (n.data) setNotes(n.data);
+    if (e.data) setEvents(e.data);
+  }
 
   useEffect(() => {
-    let mounted = true;
+    let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setUser(data.session?.user ?? null);
-        setLoading(false);
+    async function start() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!active) return;
+
+      if (error) notify(error.message);
+
+      if (data.session?.user) {
+        setUser(data.session.user);
+        await loadData(data.session.user);
       }
-    });
+
+      if (active) setLoading(false);
+    }
+
+    start();
 
     const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setUser(session?.user ?? null);
+      (event, session) => {
+        if (!active) return;
+
+        if (session?.user) {
+          setUser(session.user);
+          if (event === "SIGNED_IN") {
+            setTimeout(() => {
+              if (active) loadData(session.user);
+            }, 0);
+          }
+        } else {
+          setUser(null);
+          setTasks([]);
+          setCamps([]);
+          setNotes([]);
+          setEvents([]);
+          setProfile({ xp: 0, level: 1 });
+        }
       }
     );
 
     return () => {
-      mounted = false;
+      active = false;
       listener.subscription.unsubscribe();
     };
   }, []);
 
-  // تحميل بيانات المستخدم
-  const loadData = useCallback(async () => {
-    if (!user) return;
-
-    setDataLoading(true);
-
-    try {
-      const [tasksResult, campsResult, goalsResult] = await Promise.all([
-        supabase
-          .from("tasks")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: true }),
-
-        supabase
-          .from("camps")
-          .select("*")
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
-
-        supabase
-          .from("camp_goals")
-          .select("*")
-          .eq("user_id", user.id)
-      ]);
-
-      if (tasksResult.error) throw tasksResult.error;
-      if (campsResult.error) throw campsResult.error;
-      if (goalsResult.error) throw goalsResult.error;
-
-      setTasks(
-        tasksResult.data.map(t => ({
-          id: t.id,
-          name: t.title,
-          done: t.completed
-        }))
-      );
-
-      setCamps(
-        campsResult.data.map(c => ({
-          id: c.id,
-          name: c.name,
-          days: c.duration,
-          createdAt: new Date(c.start_date).getTime(),
-          goals: goalsResult.data
-            .filter(g => g.camp_id === c.id)
-            .map(g => ({
-              id: g.id,
-              name: g.title,
-              done: g.completed
-            }))
-        }))
-      );
-    } catch (error) {
-      console.error("Load error:", error);
-      alert("حدث خطأ أثناء تحميل البيانات: " + error.message);
-    } finally {
-      setDataLoading(false);
-    }
-  }, [user]);
-
   useEffect(() => {
-    if (user) {
-      loadData();
-    } else {
-      setTasks([]);
-      setCamps([]);
-    }
-  }, [user, loadData]);
+    if (!running) return;
 
-  // المؤقت
-  useEffect(() => {
-    if (!running || !user) return;
-
-    const timer = setInterval(() => {
-      setSeconds(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
+    const interval = setInterval(() => {
+      setSecondsLeft(old => {
+        if (old <= 1) {
+          clearInterval(interval);
           setRunning(false);
-          setTimeout(() => alert("أحسنت! انتهت جلسة التركيز 🎉"), 100);
+          finishTimer(timerMinutes * 60);
           return 0;
         }
-        return prev - 1;
+        return old - 1;
       });
-
-      setFocusSeconds(prev => prev + 1);
     }, 1000);
 
-    return () => clearInterval(timer);
-  }, [running, user]);
+    return () => clearInterval(interval);
+  }, [running]);
 
-  async function handleRegister(e) {
-    e.preventDefault();
-    setMessage("");
+  async function updateXP(amount) {
+    if (!user) return;
 
-    if (password.length < 6) {
-      setMessage("كلمة المرور يجب أن تكون 6 أحرف على الأقل");
+    const nextXP = Math.max(0, Number(profile.xp || 0) + amount);
+    const nextLevel = Math.floor(nextXP / 100) + 1;
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({ xp: nextXP, level: nextLevel })
+      .eq("id", user.id);
+
+    if (error) {
+      notify("تم حفظ التغيير لكن لم يتم تحديث XP: " + error.message);
       return;
     }
 
-    setBusy(true);
-
-    try {
-      const cleanUsername = username.trim().toLowerCase();
-
-      const { data: existing, error: checkError } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("username", cleanUsername)
-        .maybeSingle();
-
-      if (checkError) throw checkError;
-      if (existing) throw new Error("اسم المستخدم مستخدم بالفعل");
-
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
-        options: {
-          data: {
-            full_name: name.trim(),
-            username: cleanUsername
-          }
-        }
-      });
-
-      if (error) throw error;
-
-      if (data.session) {
-        setUser(data.session.user);
-        setMessage("تم إنشاء الحساب بنجاح");
-      } else {
-        setMessage("تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيده ثم سجّل الدخول.");
-        setMode("login");
-      }
-    } catch (error) {
-      setMessage(error.message || "حدث خطأ أثناء إنشاء الحساب");
-    } finally {
-      setBusy(false);
-    }
+    setProfile({ xp: nextXP, level: nextLevel });
   }
 
-  async function handleLogin(e) {
+  async function handleAuth(e) {
     e.preventDefault();
-    setMessage("");
     setBusy(true);
+    setMessage("");
 
     try {
-      if (!identifier.includes("@")) {
-        throw new Error("استخدم بريدك الإلكتروني لتسجيل الدخول حاليًا");
+      if (authMode === "signup") {
+        if (!fullName.trim() || !username.trim()) {
+          notify("اكتب الاسم واسم المستخدم");
+          return;
+        }
+
+        const { data: existing, error: checkError } = await supabase
+          .from("profiles")
+          .select("id")
+          .ilike("username", username.trim())
+          .limit(1);
+
+        if (checkError) {
+          notify("تعذر فحص اسم المستخدم: " + checkError.message);
+          return;
+        }
+
+        if (existing?.length) {
+          notify("اسم المستخدم مستخدم بالفعل");
+          return;
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+              username: username.trim()
+            }
+          }
+        });
+
+        if (error) {
+          notify("تعذر إنشاء الحساب: " + error.message);
+        } else if (!data.session) {
+          notify("تم إنشاء الحساب. افتح بريدك الإلكتروني وأكد الحساب ثم سجل الدخول.");
+          setAuthMode("login");
+        } else {
+          notify("تم إنشاء الحساب بنجاح");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password
+        });
+
+        if (error) notify("بيانات الدخول غير صحيحة: " + error.message);
+        else notify("تم تسجيل الدخول");
       }
-
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: identifier.trim().toLowerCase(),
-        password
-      });
-
-      if (error) throw error;
-
-      setUser(data.user);
-      setPassword("");
-    } catch (error) {
-      setMessage(error.message || "تعذر تسجيل الدخول");
+    } catch (err) {
+      notify("حدث خطأ: " + err.message);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleLogout() {
-    setRunning(false);
-
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      alert(error.message);
-    } else {
-      setUser(null);
-      setTasks([]);
-      setCamps([]);
-      setFocusSeconds(0);
+  async function resetPassword() {
+    if (!email.trim()) {
+      notify("اكتب بريدك الإلكتروني أولًا");
+      return;
     }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      { redirectTo: window.location.origin + "/app" }
+    );
+
+    notify(error ? error.message : "تم إرسال رابط استعادة كلمة المرور إذا كان البريد مسجلًا");
   }
 
-  const completed = tasks.filter(t => t.done).length;
-  const xp = completed * 10;
-  const totalFocusMinutes = Math.floor(focusSeconds / 60);
+  async function logout() {
+    setRunning(false);
+    const { error } = await supabase.auth.signOut();
+    if (error) notify(error.message);
+  }
 
-  // إضافة مهمة
-  async function addTask() {
-    if (!task.trim() || !user) return;
+  async function addTask(e) {
+    e?.preventDefault();
+
+    if (!taskTitle.trim()) return notify("اكتب اسم المهمة");
 
     const { data, error } = await supabase
       .from("tasks")
       .insert({
         user_id: user.id,
-        title: task.trim(),
+        title: taskTitle.trim(),
         completed: false
       })
       .select()
       .single();
 
-    if (error) {
-      alert("تعذر إضافة المهمة: " + error.message);
-      return;
-    }
+    if (error) return notify("خطأ إضافة المهمة: " + error.message);
 
-    setTasks(prev => [
-      ...prev,
-      { id: data.id, name: data.title, done: data.completed }
-    ]);
-
-    setTask("");
+    setTasks(old => [{ id: data.id, name: data.title, done: false }, ...old]);
+    setTaskTitle("");
+    notify("تمت إضافة المهمة");
   }
 
-  // تغيير حالة المهمة
-  async function toggleTask(taskId, currentDone) {
+  async function toggleTask(item) {
+    const next = !item.done;
+
     const { error } = await supabase
       .from("tasks")
-      .update({ completed: !currentDone })
-      .eq("id", taskId)
+      .update({ completed: next })
+      .eq("id", item.id)
       .eq("user_id", user.id);
 
-    if (error) {
-      alert("تعذر تحديث المهمة: " + error.message);
-      return;
-    }
+    if (error) return notify("خطأ تحديث المهمة: " + error.message);
 
-    setTasks(prev =>
-      prev.map(t =>
-        t.id === taskId ? { ...t, done: !currentDone } : t
-      )
-    );
+    setTasks(old => old.map(x =>
+      x.id === item.id ? { ...x, done: next } : x
+    ));
+
+    await updateXP(next ? 10 : -10);
+    notify(next ? "أحسنت! حصلت على 10 XP" : "تم إلغاء إنجاز المهمة");
   }
 
-  // حذف مهمة
-  async function deleteTask(taskId) {
+  async function deleteTask(id) {
     const { error } = await supabase
       .from("tasks")
       .delete()
-      .eq("id", taskId)
+      .eq("id", id)
       .eq("user_id", user.id);
 
-    if (error) {
-      alert("تعذر حذف المهمة: " + error.message);
-      return;
-    }
+    if (error) return notify("خطأ حذف المهمة: " + error.message);
 
-    setTasks(prev => prev.filter(t => t.id !== taskId));
+    setTasks(old => old.filter(x => x.id !== id));
+    notify("تم حذف المهمة");
   }
 
-  // إنشاء كامب
-  async function addCamp() {
-    if (!campName.trim() || Number(campDays) < 1 || !user) return;
+  async function addCamp(e) {
+    e?.preventDefault();
+
+    if (!campName.trim()) return notify("اكتب اسم الكامب");
+    if (!Number.isInteger(Number(campDays)) || Number(campDays) < 1) {
+      return notify("اكتب مدة صحيحة");
+    }
 
     const { data: camp, error } = await supabase
       .from("camps")
@@ -319,537 +386,777 @@ export default function Home() {
       .select()
       .single();
 
-    if (error) {
-      alert("تعذر إنشاء الكامب: " + error.message);
-      return;
-    }
+    if (error) return notify("خطأ إنشاء الكامب: " + error.message);
 
-    const goals = campGoals
-      .split("\n")
-      .map(g => g.trim())
-      .filter(Boolean);
+    const names = campGoals.split("\n").map(x => x.trim()).filter(Boolean);
+    let goals = [];
 
-    let savedGoals = [];
-
-    if (goals.length) {
-      const { data, error: goalsError } = await supabase
+    if (names.length) {
+      const { data, error: goalError } = await supabase
         .from("camp_goals")
-        .insert(
-          goals.map(g => ({
-            user_id: user.id,
-            camp_id: camp.id,
-            title: g,
-            completed: false
-          }))
-        )
+        .insert(names.map(title => ({
+          user_id: user.id,
+          camp_id: camp.id,
+          title,
+          completed: false
+        })))
         .select();
 
-      if (goalsError) {
-        alert("تم إنشاء الكامب لكن تعذر حفظ الأهداف: " + goalsError.message);
+      if (goalError) {
+        notify("الكامب اتحفظ لكن الأهداف لم تحفظ: " + goalError.message);
       } else {
-        savedGoals = data.map(g => ({
-          id: g.id,
-          name: g.title,
-          done: g.completed
+        goals = (data || []).map(x => ({
+          id: x.id,
+          name: x.title,
+          done: x.completed
         }));
       }
     }
 
-    setCamps(prev => [
-      {
-        id: camp.id,
-        name: camp.name,
-        days: camp.duration,
-        createdAt: new Date(camp.start_date).getTime(),
-        goals: savedGoals
-      },
-      ...prev
-    ]);
+    setCamps(old => [{
+      id: camp.id,
+      name: camp.name,
+      days: camp.duration,
+      startDate: camp.start_date,
+      goals
+    }, ...old]);
 
     setCampName("");
-    setCampDays(7);
+    setCampDays("7");
     setCampGoals("");
-    alert("تم إنشاء الكامب بنجاح 🏕️");
+    if (!names.length || goals.length) notify("تم إنشاء الكامب بنجاح");
   }
 
-  // إضافة هدف
-  async function addGoal(campId) {
-    const goalName = goalInputs[campId]?.trim();
-
-    if (!goalName || !user) return;
-
-    const { data, error } = await supabase
-      .from("camp_goals")
-      .insert({
-        user_id: user.id,
-        camp_id: campId,
-        title: goalName,
-        completed: false
-      })
-      .select()
-      .single();
-
-    if (error) {
-      alert("تعذر إضافة الهدف: " + error.message);
-      return;
-    }
-
-    setCamps(prev =>
-      prev.map(c =>
-        c.id === campId
-          ? {
-              ...c,
-              goals: [
-                ...c.goals,
-                { id: data.id, name: data.title, done: data.completed }
-              ]
-            }
-          : c
-      )
-    );
-
-    setGoalInputs(prev => ({ ...prev, [campId]: "" }));
-  }
-
-  // تغيير حالة الهدف
-  async function toggleGoal(campId, goalId) {
-    const camp = camps.find(c => c.id === campId);
-    const goal = camp?.goals.find(g => g.id === goalId);
-
-    if (!goal) return;
+  async function toggleGoal(campId, goal) {
+    const next = !goal.done;
 
     const { error } = await supabase
       .from("camp_goals")
-      .update({ completed: !goal.done })
-      .eq("id", goalId)
+      .update({ completed: next })
+      .eq("id", goal.id)
       .eq("user_id", user.id);
 
-    if (error) {
-      alert("تعذر تحديث الهدف: " + error.message);
-      return;
-    }
+    if (error) return notify("خطأ تحديث الهدف: " + error.message);
 
-    setCamps(prev =>
-      prev.map(c =>
-        c.id === campId
-          ? {
-              ...c,
-              goals: c.goals.map(g =>
-                g.id === goalId ? { ...g, done: !goal.done } : g
-              )
-            }
-          : c
-      )
-    );
+    setCamps(old => old.map(c =>
+      c.id === campId
+        ? { ...c, goals: c.goals.map(g =>
+            g.id === goal.id ? { ...g, done: next } : g
+          )}
+        : c
+    ));
+
+    await updateXP(next ? 5 : -5);
+    notify(next ? "تم إنجاز الهدف +5 XP" : "تم إلغاء إنجاز الهدف");
   }
 
-  // حذف كامب وأهدافه
-  async function deleteCamp(campId) {
-    if (!confirm("هل تريد حذف هذا الكامب؟")) return;
-
-    const { error: goalsError } = await supabase
+  async function deleteCamp(id) {
+    const { error: goalError } = await supabase
       .from("camp_goals")
       .delete()
-      .eq("camp_id", campId)
+      .eq("camp_id", id)
       .eq("user_id", user.id);
 
-    if (goalsError) {
-      alert("تعذر حذف أهداف الكامب: " + goalsError.message);
-      return;
-    }
+    if (goalError) return notify("تعذر حذف الأهداف: " + goalError.message);
 
     const { error } = await supabase
       .from("camps")
       .delete()
-      .eq("id", campId)
+      .eq("id", id)
       .eq("user_id", user.id);
 
+    if (error) return notify("تعذر حذف الكامب: " + error.message);
+
+    setCamps(old => old.filter(c => c.id !== id));
+    notify("تم حذف الكامب");
+  }
+
+  async function saveNote(e) {
+    e.preventDefault();
+
+    if (!noteTitle.trim() && !noteContent.trim()) {
+      return notify("اكتب عنوان الملاحظة أو محتواها");
+    }
+
+    let result;
+
+    if (editingNote) {
+      result = await supabase
+        .from("notes")
+        .update({
+          title: noteTitle.trim(),
+          content: noteContent,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", editingNote)
+        .eq("user_id", user.id)
+        .select()
+        .single();
+    } else {
+      result = await supabase
+        .from("notes")
+        .insert({
+          user_id: user.id,
+          title: noteTitle.trim(),
+          content: noteContent
+        })
+        .select()
+        .single();
+    }
+
+    if (result.error) return notify("خطأ حفظ الملاحظة: " + result.error.message);
+
+    if (editingNote) {
+      setNotes(old => old.map(n => n.id === editingNote ? result.data : n));
+    } else {
+      setNotes(old => [result.data, ...old]);
+    }
+
+    setEditingNote(null);
+    setNoteTitle("");
+    setNoteContent("");
+    notify("تم حفظ الملاحظة");
+  }
+
+  function editNote(note) {
+    setEditingNote(note.id);
+    setNoteTitle(note.title || "");
+    setNoteContent(note.content || "");
+    setTab("الملاحظات");
+  }
+
+  async function deleteNote(id) {
+    const { error } = await supabase
+      .from("notes")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (error) return notify("خطأ حذف الملاحظة: " + error.message);
+
+    setNotes(old => old.filter(n => n.id !== id));
+    notify("تم حذف الملاحظة");
+  }
+
+  async function addEvent(e) {
+    e.preventDefault();
+
+    if (!eventTitle.trim() || !eventDate) {
+      return notify("اكتب اسم الموعد وحدد تاريخه");
+    }
+
+    const { data, error } = await supabase
+      .from("calendar_events")
+      .insert({
+        user_id: user.id,
+        title: eventTitle.trim(),
+        event_date: eventDate
+      })
+      .select()
+      .single();
+
+    if (error) return notify("خطأ إضافة الموعد: " + error.message);
+
+    setEvents(old => [...old, data].sort((a, b) =>
+      a.event_date.localeCompare(b.event_date)
+    ));
+
+    setEventTitle("");
+    setEventDate("");
+    notify("تم حفظ الموعد");
+  }
+
+  async function deleteEvent(id) {
+    const { error } = await supabase
+      .from("calendar_events")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (error) return notify("خطأ حذف الموعد: " + error.message);
+
+    setEvents(old => old.filter(x => x.id !== id));
+    notify("تم حذف الموعد");
+  }
+
+  function startTimer() {
+    if (!selectedCamp) {
+      return notify("اختار كامب علشان نربط جلسة التركيز بيه");
+    }
+
+    if (secondsLeft <= 0) setSecondsLeft(timerMinutes * 60);
+    setRunning(true);
+    setMessage("");
+  }
+
+  async function finishTimer(completedSeconds) {
+    setRunning(false);
+
+    if (!selectedCamp || !user) {
+      notify("انتهى وقت التركيز");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("focus_sessions")
+      .insert({
+        user_id: user.id,
+        camp_id: selectedCamp,
+        duration_seconds: timerMinutes * 60,
+        completed_seconds: completedSeconds,
+        completed: completedSeconds >= timerMinutes * 60
+      });
+
     if (error) {
-      alert("تعذر حذف الكامب: " + error.message);
+      notify("انتهى المؤقت لكن لم تحفظ الجلسة: " + error.message);
       return;
     }
 
-    setCamps(prev => prev.filter(c => c.id !== campId));
+    if (completedSeconds >= timerMinutes * 60) {
+      await updateXP(15);
+      notify("جلسة تركيز مكتملة! حصلت على 15 XP");
+    } else {
+      notify("تم حفظ جلسة التركيز");
+    }
   }
 
-  function formatTime() {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-  }
-
-  function chooseTime(minutes) {
-    setRunning(false);
-    setTimerMinutes(minutes);
-    setSeconds(minutes * 60);
-  }
-
-  function applyCustomTime() {
-    const value = Number(customMinutes);
-
-    if (!Number.isInteger(value) || value < 1 || value > 240) {
-      alert("اختار مدة من دقيقة إلى 240 دقيقة");
+  async function stopTimer() {
+    if (!running) {
+      setSecondsLeft(timerMinutes * 60);
       return;
     }
 
-    chooseTime(value);
+    setRunning(false);
+    const done = timerMinutes * 60 - secondsLeft;
+
+    if (done > 0) await finishTimer(done);
+    setSecondsLeft(timerMinutes * 60);
   }
 
-  function resetTimer() {
-    setRunning(false);
-    setSeconds(timerMinutes * 60);
+  function changeTimer(value) {
+    const number = Math.max(1, Math.min(180, Number(value) || 25));
+    setTimerMinutes(number);
+    if (!running) setSecondsLeft(number * 60);
   }
+
+  function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+  }
+
+  const completedTasks = tasks.filter(x => x.done).length;
+  const completedGoals = camps.reduce(
+    (sum, camp) => sum + camp.goals.filter(g => g.done).length, 0
+  );
+  const allGoals = camps.reduce((sum, camp) => sum + camp.goals.length, 0);
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingEvents = events.filter(x => x.event_date >= today);
 
   if (loading) {
-    return <main dir="rtl" className="content">جاري التحميل...</main>;
+    return (
+      <main dir="rtl" style={{
+        minHeight: "100vh", background: "#0c1220", color: "white",
+        display: "grid", placeItems: "center", fontFamily: "Arial"
+      }}>
+        جاري تحميل +A...
+      </main>
+    );
   }
 
   if (!user) {
     return (
-      <main
-        dir="rtl"
-        style={{
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          padding: 20
-        }}
-      >
-        <section className="section" style={{ width: "100%", maxWidth: 440 }}>
-          <h1 style={{ color: "#9b7bff", fontSize: 42, textAlign: "center" }}>
-            +A
-          </h1>
+      <main dir="rtl" style={{
+        minHeight: "100vh", background: "#0c1220", color: "white",
+        display: "grid", placeItems: "center", padding: 18,
+        fontFamily: "Arial, sans-serif"
+      }}>
+        <section style={{ ...cardStyle, width: "100%", maxWidth: 420 }}>
+          <h1 style={{ color: "#a78bfa", fontSize: 42, margin: 0 }}>+A</h1>
+          <p style={muted}>Your Goals. Your Camp.</p>
+          <h2>{authMode === "login" ? "أهلاً بعودتك" : "إنشاء حساب جديد"}</h2>
 
-          <p className="muted" style={{ textAlign: "center" }}>
-            YOUR GOALS. YOUR CAMP.
-          </p>
+          {message && <p style={{ color: "#c4b5fd" }}>{message}</p>}
 
-          <h2>{mode === "register" ? "إنشاء حساب جديد" : "أهلاً بعودتك"}</h2>
+          <form onSubmit={handleAuth}>
+            {authMode === "signup" && <>
+              <label>الاسم الكامل</label>
+              <input style={inputStyle} value={fullName}
+                onChange={e => setFullName(e.target.value)} required />
 
-          <form onSubmit={mode === "register" ? handleRegister : handleLogin}>
-            {mode === "register" && (
-              <>
-                <input
-                  required
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="الاسم الكامل"
-                />
+              <label>اسم المستخدم</label>
+              <input style={inputStyle} value={username}
+                onChange={e => setUsername(e.target.value)} required />
+            </>}
 
-                <input
-                  required
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  placeholder="اسم المستخدم"
-                />
+            <label>البريد الإلكتروني</label>
+            <input style={inputStyle} type="email" value={email}
+              onChange={e => setEmail(e.target.value)} required />
 
-                <input
-                  required
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="البريد الإلكتروني"
-                />
-              </>
-            )}
+            <label>كلمة المرور</label>
+            <input style={inputStyle} type="password" minLength={6}
+              value={password} onChange={e => setPassword(e.target.value)} required />
 
-            {mode === "login" && (
-              <input
-                required
-                value={identifier}
-                onChange={e => setIdentifier(e.target.value)}
-                placeholder="البريد الإلكتروني"
-              />
-            )}
-
-            <input
-              required
-              type="password"
-              minLength={6}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="كلمة المرور"
-            />
-
-            {message && (
-              <p style={{ color: "#c4a7ff", lineHeight: 1.7 }}>
-                {message}
-              </p>
-            )}
-
-            <button className="primary" type="submit" disabled={busy} style={{ width: "100%" }}>
-              {busy
-                ? "انتظر..."
-                : mode === "register"
-                  ? "إنشاء الحساب"
-                  : "تسجيل الدخول"}
+            <button disabled={busy} style={{ ...buttonStyle, width: "100%" }}>
+              {busy ? "جاري التنفيذ..." :
+                authMode === "login" ? "تسجيل الدخول" : "إنشاء الحساب"}
             </button>
           </form>
 
-          <p style={{ marginTop: 20 }}>
-            {mode === "register" ? "لديك حساب بالفعل؟" : "ليس لديك حساب؟"}
-            <button
-              onClick={() => {
-                setMode(mode === "register" ? "login" : "register");
-                setMessage("");
-              }}
-              style={{
-                background: "none",
-                border: 0,
-                color: "#9b7bff",
-                marginRight: 8
-              }}
-            >
-              {mode === "register" ? "تسجيل الدخول" : "إنشاء حساب"}
+          {authMode === "login" && (
+            <button onClick={resetPassword} style={{
+              background: "transparent", color: "#c4b5fd",
+              border: 0, cursor: "pointer", marginTop: 14
+            }}>
+              نسيت كلمة المرور؟
             </button>
-          </p>
+          )}
+
+          <button onClick={() => {
+            setAuthMode(authMode === "login" ? "signup" : "login");
+            setMessage("");
+          }} style={{
+            display: "block", background: "transparent", color: "#a78bfa",
+            border: 0, cursor: "pointer", marginTop: 18, width: "100%"
+          }}>
+            {authMode === "login" ? "ليس لديك حساب؟ أنشئ حسابًا" : "لديك حساب؟ سجل الدخول"}
+          </button>
         </section>
       </main>
     );
   }
 
   return (
-    <div className="app" dir="rtl">
-      <aside className="sidebar">
-        <div className="logo">+A</div>
-        <div className="tagline">YOUR GOALS. YOUR CAMP.</div>
-
-        {["الرئيسية", "المهام", "التركيز", "الكامبات", "الإحصائيات"].map(item => (
-          <button
-            key={item}
-            className={`nav-item ${page === item ? "active" : ""}`}
-            onClick={() => setPage(item)}
-          >
-            {item}
-          </button>
-        ))}
-
-        <button className="nav-item" onClick={handleLogout}>
-          تسجيل الخروج
-        </button>
-      </aside>
-
-      <main className="content">
-        <header className="welcome">
-          <h1>أهلاً بك في +A 👋</h1>
-          <p className="muted">
-            {user.email} — كل يوم فرصة جديدة لإنجاز أهدافك.
-          </p>
+    <main dir="rtl" style={{
+      minHeight: "100vh",
+      background: "#0c1220",
+      color: "#f3f4f6",
+      fontFamily: "Arial, sans-serif",
+      padding: "18px 12px 45px"
+    }}>
+      <div style={{ maxWidth: 1100, margin: "auto" }}>
+        <header style={{
+          display: "flex", alignItems: "center",
+          justifyContent: "space-between", gap: 12,
+          flexWrap: "wrap", marginBottom: 20
+        }}>
+          <div>
+            <h1 style={{ color: "#a78bfa", fontSize: 34, margin: 0 }}>+A</h1>
+            <small style={muted}>Your Goals. Your Camp.</small>
+          </div>
+          <div style={{ textAlign: "left" }}>
+            <strong>{profileName || user.email}</strong>
+            <div style={{ color: "#a78bfa", fontSize: 13 }}>
+              المستوى {xpLevel} · {profile.xp} XP
+            </div>
+          </div>
         </header>
 
-        {dataLoading && <p className="muted">جاري تحميل بياناتك...</p>}
-
-        {page === "الرئيسية" && (
-          <>
-            <div className="cards">
-              <div className="card">
-                <p className="muted">إجمالي المهام</p>
-                <h2>{tasks.length}</h2>
-              </div>
-              <div className="card">
-                <p className="muted">المهام المكتملة</p>
-                <h2>{completed}</h2>
-              </div>
-              <div className="card">
-                <p className="muted">نقاط XP</p>
-                <h2>{xp}</h2>
-              </div>
-            </div>
-
-            <div className="section">
-              <h2>ابدأ رحلتك</h2>
-              <p className="muted">نظّم وقتك وأنجز أهدافك وارتقِ بمستواك.</p>
-              <button className="primary" onClick={() => setPage("المهام")}>
-                أضف مهمة
-              </button>
-            </div>
-          </>
+        {message && (
+          <div style={{
+            ...cardStyle, borderColor: "#6550a8",
+            color: "#ddd6fe", padding: 13
+          }}>
+            {message}
+            <button onClick={() => setMessage("")} style={{
+              float: "left", background: "transparent",
+              border: 0, color: "white", cursor: "pointer"
+            }}>✕</button>
+          </div>
         )}
 
-        {page === "المهام" && (
-          <div className="section">
-            <h2>مهامي اليومية</h2>
-            <input
-              value={task}
-              onChange={e => setTask(e.target.value)}
-              placeholder="اكتب مهمة جديدة..."
-            />
-            <button className="primary" onClick={addTask}>إضافة المهمة</button>
+        <nav style={{
+          display: "flex", gap: 8, overflowX: "auto",
+          padding: "5px 0 15px", marginBottom: 12
+        }}>
+          {initialTabs.map(item => (
+            <button key={item} onClick={() => setTab(item)} style={{
+              ...buttonStyle,
+              whiteSpace: "nowrap",
+              background: tab === item ? "#8b5cf6" : "#202a3b"
+            }}>
+              {item}
+            </button>
+          ))}
+        </nav>
 
-            {tasks.map(t => (
-              <div key={t.id} className="card" style={{ marginTop: 12 }}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={t.done}
-                    onChange={() => toggleTask(t.id, t.done)}
-                    style={{ width: "auto", marginLeft: 10 }}
-                  />
-                  <span style={{ textDecoration: t.done ? "line-through" : "none" }}>
-                    {t.name}
-                  </span>
-                </label>
-                <button onClick={() => deleteTask(t.id)}>حذف</button>
+        {tab === "الرئيسية" && <>
+          <section style={cardStyle}>
+            <h2>أهلاً بيك في +A 👋</h2>
+            <p style={muted}>ابدأ يومك بخطوة صغيرة نحو هدفك.</p>
+            <div style={{
+              background: "#273247", height: 10,
+              borderRadius: 20, overflow: "hidden", margin: "15px 0 8px"
+            }}>
+              <div style={{
+                height: "100%", width: xpProgress + "%",
+                background: "#a78bfa", borderRadius: 20
+              }} />
+            </div>
+            <small style={muted}>{xpProgress}/100 XP للمستوى التالي</small>
+          </section>
+
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))",
+            gap: 12
+          }}>
+            {[
+              ["كل المهام", tasks.length],
+              ["المهام المكتملة", completedTasks],
+              ["الكامبات", camps.length],
+              ["الأهداف المكتملة", completedGoals + "/" + allGoals],
+              ["الملاحظات", notes.length],
+              ["المواعيد القادمة", upcomingEvents.length]
+            ].map(([label, value]) => (
+              <div key={label} style={cardStyle}>
+                <div style={{ color: "#a78bfa", fontSize: 25, fontWeight: 800 }}>{value}</div>
+                <div style={muted}>{label}</div>
               </div>
             ))}
           </div>
-        )}
 
-        {page === "التركيز" && (
-          <div className="section">
-            <h2>مساحة التركيز ⏱️</h2>
-            <h1 style={{ fontSize: 65, textAlign: "center" }}>{formatTime()}</h1>
-            <p className="muted" style={{ textAlign: "center" }}>اختر مدة جلسة التركيز</p>
-
-            <div className="cards">
-              {[25, 45, 60, 90].map(n => (
-                <button
-                  key={n}
-                  className={timerMinutes === n ? "primary" : "card"}
-                  onClick={() => chooseTime(n)}
-                  disabled={running}
-                >
-                  {n} دقيقة
-                </button>
-              ))}
+          <section style={cardStyle}>
+            <h3>إنجاز المهام</h3>
+            <div style={{
+              height: 12, borderRadius: 20,
+              background: "#273247", overflow: "hidden"
+            }}>
+              <div style={{
+                height: "100%",
+                width: (tasks.length ? completedTasks / tasks.length * 100 : 0) + "%",
+                background: "#8b5cf6"
+              }} />
             </div>
+            <p style={muted}>
+              {tasks.length ? Math.round(completedTasks / tasks.length * 100) : 0}% من مهامك مكتملة
+            </p>
+          </section>
 
-            <input
-              type="number"
-              min="1"
-              max="240"
-              value={customMinutes}
-              onChange={e => setCustomMinutes(e.target.value)}
+          <section style={cardStyle}>
+            <h3>المهام الأخيرة</h3>
+            {tasks.slice(0, 5).map(item => (
+              <div key={item.id} style={{
+                display: "flex", gap: 10, alignItems: "center",
+                padding: 9, borderBottom: "1px solid #293448"
+              }}>
+                <input type="checkbox" checked={item.done}
+                  onChange={() => toggleTask(item)} />
+                <span style={{
+                  textDecoration: item.done ? "line-through" : "none",
+                  color: item.done ? "#737d8d" : "white"
+                }}>{item.name}</span>
+              </div>
+            ))}
+            {!tasks.length && <p style={muted}>أضف أول مهمة من قسم المهام.</p>}
+          </section>
+
+          <section style={cardStyle}>
+            <h3>أقرب موعد</h3>
+            {upcomingEvents[0] ? (
+              <>
+                <strong>{upcomingEvents[0].title}</strong>
+                <p style={muted}>{upcomingEvents[0].event_date}</p>
+                <p style={{ color: "#a78bfa" }}>
+                  {Math.ceil((new Date(upcomingEvents[0].event_date + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000)} يوم متبقي
+                </p>
+              </>
+            ) : <p style={muted}>لا توجد مواعيد قادمة.</p>}
+          </section>
+        </>}
+
+        {tab === "المهام" && <>
+          <section style={cardStyle}>
+            <h2>مهامي</h2>
+            <form onSubmit={addTask}>
+              <input style={inputStyle} value={taskTitle}
+                onChange={e => setTaskTitle(e.target.value)}
+                placeholder="اكتب المهمة الجديدة..." />
+              <button style={buttonStyle}>+ إضافة مهمة</button>
+            </form>
+          </section>
+
+          <section style={cardStyle}>
+            <h3>قائمة المهام ({tasks.length})</h3>
+            {tasks.map(item => (
+              <div key={item.id} style={{
+                display: "flex", alignItems: "center", gap: 10,
+                padding: "13px 0", borderBottom: "1px solid #293448"
+              }}>
+                <input type="checkbox" checked={item.done}
+                  onChange={() => toggleTask(item)} />
+                <span style={{
+                  flex: 1,
+                  textDecoration: item.done ? "line-through" : "none",
+                  color: item.done ? "#737d8d" : "white"
+                }}>{item.name}</span>
+                <button onClick={() => deleteTask(item.id)}
+                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+              </div>
+            ))}
+            {!tasks.length && <p style={muted}>لا توجد مهام حتى الآن.</p>}
+          </section>
+        </>}
+
+        {tab === "الكامبات" && <>
+          <section style={cardStyle}>
+            <h2>إنشاء كامب جديد</h2>
+            <form onSubmit={addCamp}>
+              <label>اسم الكامب</label>
+              <input style={inputStyle} value={campName}
+                onChange={e => setCampName(e.target.value)}
+                placeholder="مثال: كامب الإنجاز" />
+
+              <label>المدة بالأيام</label>
+              <input style={inputStyle} type="number" min="1"
+                value={campDays} onChange={e => setCampDays(e.target.value)} />
+
+              <label>الأهداف، كل هدف في سطر</label>
+              <textarea style={{ ...inputStyle, minHeight: 110 }}
+                value={campGoals} onChange={e => setCampGoals(e.target.value)}
+                placeholder={"إنهاء الوحدة الأولى\nحل التدريبات\nمراجعة الدروس"} />
+
+              <button style={buttonStyle}>إنشاء الكامب</button>
+            </form>
+          </section>
+
+          <h2>كامباتي</h2>
+          {camps.map(camp => {
+            const done = camp.goals.filter(g => g.done).length;
+            const total = camp.goals.length;
+            const progress = total ? Math.round(done / total * 100) : 0;
+
+            return (
+              <section key={camp.id} style={cardStyle}>
+                <div style={{
+                  display: "flex", justifyContent: "space-between",
+                  gap: 10, flexWrap: "wrap"
+                }}>
+                  <div>
+                    <h3 style={{ margin: "0 0 8px" }}>{camp.name}</h3>
+                    <p style={muted}>المدة: {camp.days} يوم · البداية: {camp.startDate}</p>
+                  </div>
+                  <button onClick={() => deleteCamp(camp.id)}
+                    style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+                </div>
+
+                <div style={{
+                  height: 9, background: "#293448",
+                  borderRadius: 20, overflow: "hidden"
+                }}>
+                  <div style={{
+                    height: "100%", width: progress + "%",
+                    background: "#8b5cf6"
+                  }} />
+                </div>
+                <p style={muted}>{progress}% · {done} من {total} أهداف</p>
+
+                {camp.goals.map(goal => (
+                  <label key={goal.id} style={{
+                    display: "flex", alignItems: "center",
+                    gap: 10, padding: "9px 0"
+                  }}>
+                    <input type="checkbox" checked={goal.done}
+                      onChange={() => toggleGoal(camp.id, goal)} />
+                    <span style={{
+                      textDecoration: goal.done ? "line-through" : "none",
+                      color: goal.done ? "#737d8d" : "white"
+                    }}>{goal.name}</span>
+                  </label>
+                ))}
+              </section>
+            );
+          })}
+          {!camps.length && <p style={muted}>أنشئ أول كامب وابدأ رحلتك.</p>}
+        </>}
+
+        {tab === "التركيز" && <>
+          <section style={{ ...cardStyle, textAlign: "center", padding: 28 }}>
+            <h2>مؤقت التركيز</h2>
+            <p style={muted}>خصص وقتًا لهدف واحد وابدأ.</p>
+
+            <select style={inputStyle} value={selectedCamp}
+              onChange={e => setSelectedCamp(e.target.value)}>
+              <option value="">اختر الكامب المرتبط بالجلسة</option>
+              {camps.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+
+            <label>مدة الجلسة بالدقائق</label>
+            <input style={{ ...inputStyle, maxWidth: 160, textAlign: "center" }}
+              type="number" min="1" max="180" value={timerMinutes}
               disabled={running}
-              placeholder="مدة مخصصة بالدقائق"
-            />
-            <button className="primary" onClick={applyCustomTime} disabled={running}>
-              تطبيق المدة
-            </button>
+              onChange={e => changeTimer(e.target.value)} />
 
-            <div style={{ marginTop: 20 }}>
-              <button className="primary" onClick={() => setRunning(true)} disabled={running || seconds === 0}>
-                تشغيل
-              </button>
-              <button onClick={() => setRunning(false)} disabled={!running} style={{ marginRight: 10 }}>
-                إيقاف مؤقت
-              </button>
-              <button onClick={resetTimer} style={{ marginRight: 10 }}>
-                إعادة ضبط
-              </button>
+            <div style={{
+              fontSize: 64, fontWeight: 800,
+              color: "#c4b5fd", margin: "22px 0"
+            }}>
+              {formatTime(secondsLeft)}
             </div>
 
-            <div className="card" style={{ marginTop: 20 }}>
-              <p>إجمالي وقت التركيز</p>
-              <h2>{totalFocusMinutes} دقيقة</h2>
+            <div style={{
+              display: "flex", justifyContent: "center",
+              gap: 10, flexWrap: "wrap"
+            }}>
+              {!running ? (
+                <button onClick={startTimer} style={buttonStyle}>ابدأ التركيز</button>
+              ) : (
+                <button onClick={() => setRunning(false)}
+                  style={{ ...buttonStyle, background: "#b7791f" }}>إيقاف مؤقت</button>
+              )}
+              <button onClick={stopTimer}
+                style={{ ...buttonStyle, background: "#7f3547" }}>إنهاء الجلسة</button>
+              {!running && (
+                <button onClick={() => setSecondsLeft(timerMinutes * 60)}
+                  style={{ ...buttonStyle, background: "#344258" }}>إعادة ضبط</button>
+              )}
             </div>
-          </div>
-        )}
+            <p style={muted}>الجلسة المكتملة تمنحك 15 XP.</p>
+          </section>
+        </>}
 
-        {page === "الكامبات" && (
-          <div className="section">
-            <h2>🏕️ كامباتي</h2>
-            <p className="muted">أنشئ كامب وحدد أهدافك وتابع تقدمك.</p>
+        {tab === "الملاحظات" && <>
+          <section style={cardStyle}>
+            <h2>{editingNote ? "تعديل الملاحظة" : "ملاحظة جديدة"}</h2>
+            <form onSubmit={saveNote}>
+              <label>العنوان</label>
+              <input style={inputStyle} value={noteTitle}
+                onChange={e => setNoteTitle(e.target.value)}
+                placeholder="عنوان الملاحظة" />
 
-            <input
-              value={campName}
-              onChange={e => setCampName(e.target.value)}
-              placeholder="اسم الكامب..."
-            />
+              <label>المحتوى</label>
+              <textarea style={{ ...inputStyle, minHeight: 150 }}
+                value={noteContent}
+                onChange={e => setNoteContent(e.target.value)}
+                placeholder="اكتب أفكارك هنا..." />
 
-            <p>مدة الكامب بالأيام</p>
-            <input
-              type="number"
-              min="1"
-              max="365"
-              value={campDays}
-              onChange={e => setCampDays(e.target.value)}
-            />
+              <button style={buttonStyle}>
+                {editingNote ? "حفظ التعديلات" : "حفظ الملاحظة"}
+              </button>
+              {editingNote && (
+                <button type="button" onClick={() => {
+                  setEditingNote(null);
+                  setNoteTitle("");
+                  setNoteContent("");
+                }} style={{ ...buttonStyle, background: "#344258", marginRight: 8 }}>
+                  إلغاء
+                </button>
+              )}
+            </form>
+          </section>
 
-            <p>أهداف الكامب (كل هدف في سطر)</p>
-            <textarea
-              value={campGoals}
-              onChange={e => setCampGoals(e.target.value)}
-              placeholder={"إنهاء المهام\nمراجعة الدروس\nتحقيق أهدافي"}
-              rows={5}
-              style={{ width: "100%", padding: 12, borderRadius: 10, marginBottom: 12 }}
-            />
+          <h2>ملاحظاتي</h2>
+          {notes.map(note => (
+            <section key={note.id} style={cardStyle}>
+              <h3>{note.title || "ملاحظة بدون عنوان"}</h3>
+              <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.8 }}>{note.content}</p>
+              <small style={muted}>{new Date(note.updated_at).toLocaleString("ar-EG")}</small>
+              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                <button onClick={() => editNote(note)} style={buttonStyle}>تعديل</button>
+                <button onClick={() => deleteNote(note.id)}
+                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+              </div>
+            </section>
+          ))}
+          {!notes.length && <p style={muted}>لا توجد ملاحظات محفوظة.</p>}
+        </>}
 
-            <button className="primary" onClick={addCamp}>إنشاء الكامب</button>
+        {tab === "التقويم" && <>
+          <section style={cardStyle}>
+            <h2>التقويم والمواعيد</h2>
+            <form onSubmit={addEvent}>
+              <label>اسم الموعد أو الهدف</label>
+              <input style={inputStyle} value={eventTitle}
+                onChange={e => setEventTitle(e.target.value)}
+                placeholder="مثال: موعد الاختبار" />
 
-            {camps.map(c => {
-              const done = c.goals.filter(g => g.done).length;
-              const total = c.goals.length;
-              const progress = total ? Math.round(done / total * 100) : 0;
-              const endDate = c.createdAt + c.days * 86400000;
-              const remaining = Math.max(0, Math.ceil((endDate - Date.now()) / 86400000));
+              <label>التاريخ</label>
+              <input style={inputStyle} type="date" value={eventDate}
+                onChange={e => setEventDate(e.target.value)} />
+
+              <button style={buttonStyle}>إضافة موعد</button>
+            </form>
+          </section>
+
+          <section style={cardStyle}>
+            <h3>المواعيد القادمة</h3>
+            {upcomingEvents.map(event => {
+              const days = Math.ceil(
+                (new Date(event.event_date + "T00:00:00") -
+                  new Date(today + "T00:00:00")) / 86400000
+              );
 
               return (
-                <div className="card" key={c.id} style={{ marginTop: 20 }}>
-                  <h2>{c.name}</h2>
-                  <p className="muted">مدة الكامب: {c.days} يوم</p>
-                  <p className="muted">الأيام المتبقية: {remaining}</p>
-                  <h3>التقدم: {progress}%</h3>
-
-                  <div style={{ height: 10, background: "#282e40", borderRadius: 20, overflow: "hidden" }}>
-                    <div style={{ width: `${progress}%`, height: "100%", background: "#22c55e" }} />
-                  </div>
-
-                  <h3 style={{ marginTop: 20 }}>أهداف الكامب</h3>
-
-                  {c.goals.map(g => (
-                    <div key={g.id} style={{ padding: 8 }}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={g.done}
-                          onChange={() => toggleGoal(c.id, g.id)}
-                          style={{ width: "auto", marginLeft: 10 }}
-                        />
-                        <span style={{ textDecoration: g.done ? "line-through" : "none" }}>
-                          {g.name}
-                        </span>
-                      </label>
-                    </div>
-                  ))}
-
-                  <input
-                    value={goalInputs[c.id] || ""}
-                    onChange={e => setGoalInputs(prev => ({ ...prev, [c.id]: e.target.value }))}
-                    placeholder="أضف هدفًا جديدًا..."
-                  />
-
-                  <button className="primary" onClick={() => addGoal(c.id)}>إضافة هدف</button>
-                  <button onClick={() => deleteCamp(c.id)} style={{ marginRight: 10 }}>
-                    حذف الكامب
-                  </button>
+                <div key={event.id} style={{
+                  padding: 13, borderBottom: "1px solid #293448"
+                }}>
+                  <strong>{event.title}</strong>
+                  <p style={muted}>{event.event_date}</p>
+                  <p style={{ color: "#a78bfa" }}>
+                    {days === 0 ? "اليوم" : "متبقي " + days + " يوم"}
+                  </p>
+                  <button onClick={() => deleteEvent(event.id)}
+                    style={{ ...buttonStyle, background: "#7f3547" }}>حذف الموعد</button>
                 </div>
               );
             })}
+            {!upcomingEvents.length && <p style={muted}>لا توجد مواعيد قادمة.</p>}
+          </section>
 
-            {camps.length === 0 && (
-              <p className="muted" style={{ marginTop: 20 }}>لم تنشئ أي كامب بعد.</p>
-            )}
-          </div>
-        )}
+          <section style={cardStyle}>
+            <h3>مواعيد سابقة</h3>
+            {events.filter(x => x.event_date < today).map(event => (
+              <div key={event.id} style={{
+                display: "flex", justifyContent: "space-between",
+                gap: 10, padding: 10, borderBottom: "1px solid #293448"
+              }}>
+                <span>{event.title} · {event.event_date}</span>
+                <button onClick={() => deleteEvent(event.id)}
+                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+              </div>
+            ))}
+          </section>
+        </>}
 
-        {page === "الإحصائيات" && (
-          <div className="section">
-            <h2>إحصائياتي 📊</h2>
-            <p>إجمالي المهام: {tasks.length}</p>
-            <p>المهام المكتملة: {completed}</p>
-            <p>نسبة الإنجاز: {tasks.length ? Math.round(completed / tasks.length * 100) : 0}%</p>
-            <p>XP: {xp}</p>
-            <p>عدد الكامبات: {camps.length}</p>
-            <p>
-              الأهداف المكتملة داخل الكامبات:{" "}
-              {camps.reduce((sum, c) => sum + c.goals.filter(g => g.done).length, 0)}
-            </p>
-            <p>وقت التركيز: {totalFocusMinutes} دقيقة</p>
-          </div>
-        )}
-      </main>
-    </div>
+        {tab === "حسابي" && <>
+          <section style={cardStyle}>
+            <h2>ملفي الشخصي</h2>
+            <p><span style={muted}>الاسم: </span>{profileName || "غير محدد"}</p>
+            <p><span style={muted}>البريد: </span>{user.email}</p>
+            <p><span style={muted}>المستوى: </span>{xpLevel}</p>
+            <p><span style={muted}>إجمالي XP: </span>{profile.xp}</p>
+            <div style={{
+              height: 12, background: "#293448",
+              borderRadius: 20, overflow: "hidden"
+            }}>
+              <div style={{
+                height: "100%", width: xpProgress + "%",
+                background: "#8b5cf6"
+              }} />
+            </div>
+            <p style={muted}>{xpProgress}/100 XP للمستوى التالي</p>
+          </section>
+
+          <section style={cardStyle}>
+            <h3>كيف تجمع XP؟</h3>
+            <p>إنجاز مهمة: +10 XP</p>
+            <p>إنجاز هدف كامب: +5 XP</p>
+            <p>جلسة تركيز مكتملة: +15 XP</p>
+          </section>
+
+          <button onClick={logout}
+            style={{ ...buttonStyle, background: "#7f3547" }}>
+            تسجيل الخروج
+          </button>
+        </>}
+
+        <footer style={{
+          textAlign: "center", color: "#657187",
+          padding: "30px 0 10px"
+        }}>
+          +A · Your Goals. Your Camp.
+        </footer>
+      </div>
+    </main>
   );
 }
-```

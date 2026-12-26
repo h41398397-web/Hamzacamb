@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -46,6 +45,16 @@ export default function Home() {
   const [selectedCamp, setSelectedCamp] = useState("");
 
   const [profileName, setProfileName] = useState("");
+  const [theme, setTheme] = useState("dark");
+
+  useEffect(() => {
+    const savedTheme = localStorage.getItem("aplus-theme");
+    if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("aplus-theme", theme);
+  }, [theme]);
 
   const xpLevel = Math.floor((profile.xp || 0) / 100) + 1;
   const xpProgress = (profile.xp || 0) % 100;
@@ -53,9 +62,9 @@ export default function Home() {
   const inputStyle = {
     width: "100%",
     boxSizing: "border-box",
-    background: "#111827",
-    color: "#f9fafb",
-    border: "1px solid #30394b",
+    background: "var(--input-bg)",
+    color: "var(--text)",
+    border: "1px solid var(--border)",
     borderRadius: 11,
     padding: "13px 14px",
     margin: "7px 0 14px",
@@ -64,7 +73,7 @@ export default function Home() {
   };
 
   const buttonStyle = {
-    background: "#8b5cf6",
+    background: "var(--accent-strong)",
     color: "white",
     border: 0,
     borderRadius: 10,
@@ -74,14 +83,14 @@ export default function Home() {
   };
 
   const cardStyle = {
-    background: "#171e2b",
-    border: "1px solid #283448",
+    background: "var(--panel)",
+    border: "1px solid var(--border)",
     borderRadius: 16,
     padding: 18,
     marginBottom: 15
   };
 
-  const muted = { color: "#9ca3af" };
+  const muted = { color: "var(--muted)" };
 
   function notify(text) {
     setMessage(text);
@@ -387,8 +396,7 @@ export default function Home() {
       .single();
 
     if (error) return notify("خطأ إنشاء الكامب: " + error.message);
-
-    const names = campGoals.split("\n").map(x => x.trim()).filter(Boolean);
+        const names = campGoals.split("\n").map(x => x.trim()).filter(Boolean);
     let goals = [];
 
     if (names.length) {
@@ -655,8 +663,8 @@ export default function Home() {
 
   if (loading) {
     return (
-      <main dir="rtl" style={{
-        minHeight: "100vh", background: "#0c1220", color: "white",
+      <main data-theme={theme} dir="rtl" style={{
+        minHeight: "100vh", background: "var(--bg)", color: "white",
         display: "grid", placeItems: "center", fontFamily: "Arial"
       }}>
         جاري تحميل +A...
@@ -666,17 +674,17 @@ export default function Home() {
 
   if (!user) {
     return (
-      <main dir="rtl" style={{
-        minHeight: "100vh", background: "#0c1220", color: "white",
+      <main data-theme={theme} dir="rtl" style={{
+        minHeight: "100vh", background: "var(--bg)", color: "white",
         display: "grid", placeItems: "center", padding: 18,
         fontFamily: "Arial, sans-serif"
       }}>
         <section style={{ ...cardStyle, width: "100%", maxWidth: 420 }}>
-          <h1 style={{ color: "#a78bfa", fontSize: 42, margin: 0 }}>+A</h1>
+          <h1 style={{ color: "var(--accent)", fontSize: 42, margin: 0 }}>+A</h1>
           <p style={muted}>Your Goals. Your Camp.</p>
           <h2>{authMode === "login" ? "أهلاً بعودتك" : "إنشاء حساب جديد"}</h2>
 
-          {message && <p style={{ color: "#c4b5fd" }}>{message}</p>}
+          {message && <p style={{ color: "var(--accent-soft)" }}>{message}</p>}
 
           <form onSubmit={handleAuth}>
             {authMode === "signup" && <>
@@ -705,7 +713,7 @@ export default function Home() {
 
           {authMode === "login" && (
             <button onClick={resetPassword} style={{
-              background: "transparent", color: "#c4b5fd",
+              background: "transparent", color: "var(--accent-soft)",
               border: 0, cursor: "pointer", marginTop: 14
             }}>
               نسيت كلمة المرور؟
@@ -716,7 +724,7 @@ export default function Home() {
             setAuthMode(authMode === "login" ? "signup" : "login");
             setMessage("");
           }} style={{
-            display: "block", background: "transparent", color: "#a78bfa",
+            display: "block", background: "transparent", color: "var(--accent)",
             border: 0, cursor: "pointer", marginTop: 18, width: "100%"
           }}>
             {authMode === "login" ? "ليس لديك حساب؟ أنشئ حسابًا" : "لديك حساب؟ سجل الدخول"}
@@ -727,10 +735,10 @@ export default function Home() {
   }
 
   return (
-    <main dir="rtl" style={{
+    <main data-theme={theme} dir="rtl" style={{
       minHeight: "100vh",
-      background: "#0c1220",
-      color: "#f3f4f6",
+      background: "var(--bg)",
+      color: "var(--text)",
       fontFamily: "Arial, sans-serif",
       padding: "18px 12px 45px"
     }}>
@@ -741,12 +749,18 @@ export default function Home() {
           flexWrap: "wrap", marginBottom: 20
         }}>
           <div>
-            <h1 style={{ color: "#a78bfa", fontSize: 34, margin: 0 }}>+A</h1>
+            <h1 style={{ color: "var(--accent)", fontSize: 34, margin: 0 }}>+A</h1>
             <small style={muted}>Your Goals. Your Camp.</small>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              style={{ ...buttonStyle, background: "var(--panel-2)", color: "var(--text)", border: "1px solid var(--border)" }}>
+              {theme === "dark" ? "☀️ الوضع الفاتح" : "🌙 الوضع الداكن"}
+            </button>
           </div>
           <div style={{ textAlign: "left" }}>
             <strong>{profileName || user.email}</strong>
-            <div style={{ color: "#a78bfa", fontSize: 13 }}>
+            <div style={{ color: "var(--accent)", fontSize: 13 }}>
               المستوى {xpLevel} · {profile.xp} XP
             </div>
           </div>
@@ -754,8 +768,8 @@ export default function Home() {
 
         {message && (
           <div style={{
-            ...cardStyle, borderColor: "#6550a8",
-            color: "#ddd6fe", padding: 13
+            ...cardStyle, borderColor: "var(--accent-border)",
+            color: "var(--accent-text)", padding: 13
           }}>
             {message}
             <button onClick={() => setMessage("")} style={{
@@ -773,7 +787,7 @@ export default function Home() {
             <button key={item} onClick={() => setTab(item)} style={{
               ...buttonStyle,
               whiteSpace: "nowrap",
-              background: tab === item ? "#8b5cf6" : "#202a3b"
+              background: tab === item ? "var(--accent-strong)" : "var(--nav-idle)"
             }}>
               {item}
             </button>
@@ -781,16 +795,15 @@ export default function Home() {
         </nav>
 
         {tab === "الرئيسية" && <>
-          <section style={cardStyle}>
-            <h2>أهلاً بيك في +A 👋</h2>
+                      <h2>أهلاً بيك في +A 👋</h2>
             <p style={muted}>ابدأ يومك بخطوة صغيرة نحو هدفك.</p>
             <div style={{
-              background: "#273247", height: 10,
+              background: "var(--track)", height: 10,
               borderRadius: 20, overflow: "hidden", margin: "15px 0 8px"
             }}>
               <div style={{
                 height: "100%", width: xpProgress + "%",
-                background: "#a78bfa", borderRadius: 20
+                background: "var(--accent)", borderRadius: 20
               }} />
             </div>
             <small style={muted}>{xpProgress}/100 XP للمستوى التالي</small>
@@ -810,7 +823,7 @@ export default function Home() {
               ["المواعيد القادمة", upcomingEvents.length]
             ].map(([label, value]) => (
               <div key={label} style={cardStyle}>
-                <div style={{ color: "#a78bfa", fontSize: 25, fontWeight: 800 }}>{value}</div>
+                <div style={{ color: "var(--accent)", fontSize: 25, fontWeight: 800 }}>{value}</div>
                 <div style={muted}>{label}</div>
               </div>
             ))}
@@ -820,12 +833,12 @@ export default function Home() {
             <h3>إنجاز المهام</h3>
             <div style={{
               height: 12, borderRadius: 20,
-              background: "#273247", overflow: "hidden"
+              background: "var(--track)", overflow: "hidden"
             }}>
               <div style={{
                 height: "100%",
                 width: (tasks.length ? completedTasks / tasks.length * 100 : 0) + "%",
-                background: "#8b5cf6"
+                background: "var(--accent-strong)"
               }} />
             </div>
             <p style={muted}>
@@ -838,13 +851,13 @@ export default function Home() {
             {tasks.slice(0, 5).map(item => (
               <div key={item.id} style={{
                 display: "flex", gap: 10, alignItems: "center",
-                padding: 9, borderBottom: "1px solid #293448"
+                padding: 9, borderBottom: "1px solid var(--border)"
               }}>
                 <input type="checkbox" checked={item.done}
                   onChange={() => toggleTask(item)} />
                 <span style={{
                   textDecoration: item.done ? "line-through" : "none",
-                  color: item.done ? "#737d8d" : "white"
+                  color: item.done ? "var(--muted-strong)" : "white"
                 }}>{item.name}</span>
               </div>
             ))}
@@ -857,7 +870,7 @@ export default function Home() {
               <>
                 <strong>{upcomingEvents[0].title}</strong>
                 <p style={muted}>{upcomingEvents[0].event_date}</p>
-                <p style={{ color: "#a78bfa" }}>
+                <p style={{ color: "var(--accent)" }}>
                   {Math.ceil((new Date(upcomingEvents[0].event_date + "T00:00:00") - new Date(today + "T00:00:00")) / 86400000)} يوم متبقي
                 </p>
               </>
@@ -881,17 +894,17 @@ export default function Home() {
             {tasks.map(item => (
               <div key={item.id} style={{
                 display: "flex", alignItems: "center", gap: 10,
-                padding: "13px 0", borderBottom: "1px solid #293448"
+                padding: "13px 0", borderBottom: "1px solid var(--border)"
               }}>
                 <input type="checkbox" checked={item.done}
                   onChange={() => toggleTask(item)} />
                 <span style={{
                   flex: 1,
                   textDecoration: item.done ? "line-through" : "none",
-                  color: item.done ? "#737d8d" : "white"
+                  color: item.done ? "var(--muted-strong)" : "white"
                 }}>{item.name}</span>
                 <button onClick={() => deleteTask(item.id)}
-                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+                  style={{ ...buttonStyle, background: "var(--danger)" }}>حذف</button>
               </div>
             ))}
             {!tasks.length && <p style={muted}>لا توجد مهام حتى الآن.</p>}
@@ -937,16 +950,16 @@ export default function Home() {
                     <p style={muted}>المدة: {camp.days} يوم · البداية: {camp.startDate}</p>
                   </div>
                   <button onClick={() => deleteCamp(camp.id)}
-                    style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+                    style={{ ...buttonStyle, background: "var(--danger)" }}>حذف</button>
                 </div>
 
                 <div style={{
-                  height: 9, background: "#293448",
+                  height: 9, background: "var(--border)",
                   borderRadius: 20, overflow: "hidden"
                 }}>
                   <div style={{
                     height: "100%", width: progress + "%",
-                    background: "#8b5cf6"
+                    background: "var(--accent-strong)"
                   }} />
                 </div>
                 <p style={muted}>{progress}% · {done} من {total} أهداف</p>
@@ -960,7 +973,7 @@ export default function Home() {
                       onChange={() => toggleGoal(camp.id, goal)} />
                     <span style={{
                       textDecoration: goal.done ? "line-through" : "none",
-                      color: goal.done ? "#737d8d" : "white"
+                      color: goal.done ? "var(--muted-strong)" : "white"
                     }}>{goal.name}</span>
                   </label>
                 ))}
@@ -989,7 +1002,7 @@ export default function Home() {
 
             <div style={{
               fontSize: 64, fontWeight: 800,
-              color: "#c4b5fd", margin: "22px 0"
+              color: "var(--accent-soft)", margin: "22px 0"
             }}>
               {formatTime(secondsLeft)}
             </div>
@@ -1002,13 +1015,13 @@ export default function Home() {
                 <button onClick={startTimer} style={buttonStyle}>ابدأ التركيز</button>
               ) : (
                 <button onClick={() => setRunning(false)}
-                  style={{ ...buttonStyle, background: "#b7791f" }}>إيقاف مؤقت</button>
+                  style={{ ...buttonStyle, background: "var(--warning)" }}>إيقاف مؤقت</button>
               )}
               <button onClick={stopTimer}
-                style={{ ...buttonStyle, background: "#7f3547" }}>إنهاء الجلسة</button>
+                style={{ ...buttonStyle, background: "var(--danger)" }}>إنهاء الجلسة</button>
               {!running && (
                 <button onClick={() => setSecondsLeft(timerMinutes * 60)}
-                  style={{ ...buttonStyle, background: "#344258" }}>إعادة ضبط</button>
+                  style={{ ...buttonStyle, background: "var(--secondary)" }}>إعادة ضبط</button>
               )}
             </div>
             <p style={muted}>الجلسة المكتملة تمنحك 15 XP.</p>
@@ -1038,7 +1051,7 @@ export default function Home() {
                   setEditingNote(null);
                   setNoteTitle("");
                   setNoteContent("");
-                }} style={{ ...buttonStyle, background: "#344258", marginRight: 8 }}>
+                }} style={{ ...buttonStyle, background: "var(--secondary)", marginRight: 8 }}>
                   إلغاء
                 </button>
               )}
@@ -1054,7 +1067,7 @@ export default function Home() {
               <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
                 <button onClick={() => editNote(note)} style={buttonStyle}>تعديل</button>
                 <button onClick={() => deleteNote(note.id)}
-                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+                  style={{ ...buttonStyle, background: "var(--danger)" }}>حذف</button>
               </div>
             </section>
           ))}
@@ -1088,15 +1101,15 @@ export default function Home() {
 
               return (
                 <div key={event.id} style={{
-                  padding: 13, borderBottom: "1px solid #293448"
+                  padding: 13, borderBottom: "1px solid var(--border)"
                 }}>
                   <strong>{event.title}</strong>
                   <p style={muted}>{event.event_date}</p>
-                  <p style={{ color: "#a78bfa" }}>
+                  <p style={{ color: "var(--accent)" }}>
                     {days === 0 ? "اليوم" : "متبقي " + days + " يوم"}
                   </p>
                   <button onClick={() => deleteEvent(event.id)}
-                    style={{ ...buttonStyle, background: "#7f3547" }}>حذف الموعد</button>
+                    style={{ ...buttonStyle, background: "var(--danger)" }}>حذف الموعد</button>
                 </div>
               );
             })}
@@ -1108,11 +1121,11 @@ export default function Home() {
             {events.filter(x => x.event_date < today).map(event => (
               <div key={event.id} style={{
                 display: "flex", justifyContent: "space-between",
-                gap: 10, padding: 10, borderBottom: "1px solid #293448"
+                gap: 10, padding: 10, borderBottom: "1px solid var(--border)"
               }}>
                 <span>{event.title} · {event.event_date}</span>
                 <button onClick={() => deleteEvent(event.id)}
-                  style={{ ...buttonStyle, background: "#7f3547" }}>حذف</button>
+                  style={{ ...buttonStyle, background: "var(--danger)" }}>حذف</button>
               </div>
             ))}
           </section>
@@ -1126,12 +1139,12 @@ export default function Home() {
             <p><span style={muted}>المستوى: </span>{xpLevel}</p>
             <p><span style={muted}>إجمالي XP: </span>{profile.xp}</p>
             <div style={{
-              height: 12, background: "#293448",
+              height: 12, background: "var(--border)",
               borderRadius: 20, overflow: "hidden"
             }}>
               <div style={{
                 height: "100%", width: xpProgress + "%",
-                background: "#8b5cf6"
+                background: "var(--accent-strong)"
               }} />
             </div>
             <p style={muted}>{xpProgress}/100 XP للمستوى التالي</p>
@@ -1145,13 +1158,13 @@ export default function Home() {
           </section>
 
           <button onClick={logout}
-            style={{ ...buttonStyle, background: "#7f3547" }}>
+            style={{ ...buttonStyle, background: "var(--danger)" }}>
             تسجيل الخروج
           </button>
         </>}
 
         <footer style={{
-          textAlign: "center", color: "#657187",
+          textAlign: "center", color: "var(--muted-strong)",
           padding: "30px 0 10px"
         }}>
           +A · Your Goals. Your Camp.

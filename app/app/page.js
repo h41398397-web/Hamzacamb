@@ -1,3 +1,4 @@
+```jsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -795,7 +796,8 @@ export default function Home() {
         </nav>
 
         {tab === "الرئيسية" && <>
-                      <h2>أهلاً بيك في +A 👋</h2>
+          <section style={cardStyle}>
+            <h2>أهلاً بيك في +A 👋</h2>
             <p style={muted}>ابدأ يومك بخطوة صغيرة نحو هدفك.</p>
             <div style={{
               background: "var(--track)", height: 10,

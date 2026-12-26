@@ -1,168 +1,116 @@
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 :root {
-  --bg: #0b0d14;
-  --panel: #151925;
-  --panel2: #1c2231;
-  --purple: #9b7bff;
-  --text: #f8f8ff;
-  --muted: #9299aa;
-  --border: #282e40;
+  color-scheme: dark;
+}
+
+[data-theme="dark"] {
+  --bg: #0b1424;
+  --panel: #142238;
+  --panel-2: #1b2d46;
+  --input-bg: #102037;
+  --text: #edf5ff;
+  --muted: #9db0c8;
+  --muted-strong: #7188a5;
+  --accent: #a9d7ff;
+  --accent-strong: #73bdf5;
+  --accent-soft: #c8e7ff;
+  --accent-text: #d9efff;
+  --accent-border: #4b8dbb;
+  --border: #29415e;
+  --nav-idle: #203650;
+  --track: #263e59;
+  --danger: #9c465d;
+  --secondary: #344d68;
+  --warning: #a87832;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f8fd;
+  --panel: #ffffff;
+  --panel-2: #eaf4fc;
+  --input-bg: #f5faff;
+  --text: #18324b;
+  --muted: #617b94;
+  --muted-strong: #8298ad;
+  --accent: #4b9bd4;
+  --accent-strong: #3289c8;
+  --accent-soft: #d8efff;
+  --accent-text: #245d86;
+  --accent-border: #9acbea;
+  --border: #d7e6f2;
+  --nav-idle: #e4f0f9;
+  --track: #dcebf6;
+  --danger: #b94c65;
+  --secondary: #7895ad;
+  --warning: #b78235;
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
 }
 
 body {
-  margin: 0;
+  font-family: Tahoma, Arial, sans-serif;
+  background: var(--bg);
+}
+
+[data-theme] {
   background: var(--bg);
   color: var(--text);
-  font-family: Arial, sans-serif;
-  direction: rtl;
+  transition: background .2s ease, color .2s ease;
 }
 
-button, input {
-  font: inherit;
+[data-theme] input,
+[data-theme] textarea,
+[data-theme] select {
+  background: var(--input-bg) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
 }
 
-button {
-  cursor: pointer;
+[data-theme] button {
+  transition: transform .15s ease, filter .15s ease, background .2s ease;
 }
 
-.app {
-  min-height: 100vh;
-  display: flex;
+[data-theme] button:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
-.sidebar {
-  width: 245px;
-  padding: 28px 18px;
-  background: #111520;
-  border-left: 1px solid var(--border);
+[data-theme] button:active {
+  transform: translateY(0);
 }
 
-.logo {
-  font-size: 32px;
-  font-weight: bold;
-  color: var(--purple);
-  margin-bottom: 8px;
+[data-theme] section {
+  box-shadow: 0 8px 24px rgba(15, 45, 75, .07);
 }
 
-.tagline {
-  color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 40px;
+[data-theme] h1,
+[data-theme] h2,
+[data-theme] h3 {
+  letter-spacing: -.3px;
 }
 
-.nav-item {
-  display: block;
-  width: 100%;
-  border: 0;
-  color: var(--muted);
-  background: transparent;
-  padding: 14px;
-  text-align: right;
-  border-radius: 10px;
-  margin-bottom: 8px;
+[data-theme] input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent-strong);
 }
 
-.nav-item.active,
-.nav-item:hover {
-  background: #252039;
-  color: white;
-}
-
-.content {
-  flex: 1;
-  padding: 38px;
-  max-width: 1300px;
-}
-
-.welcome {
-  margin-bottom: 30px;
-}
-
-.welcome h1 {
-  font-size: 30px;
-  margin-bottom: 8px;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin: 25px 0;
-}
-
-.card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  padding: 22px;
-  border-radius: 16px;
-}
-
-.card h2 {
-  color: var(--purple);
-  font-size: 28px;
-}
-
-.section {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 24px;
-  margin-top: 20px;
-}
-
-.primary {
-  background: var(--purple);
-  color: white;
-  border: 0;
-  padding: 12px 20px;
-  border-radius: 10px;
-}
-
-input {
-  background: var(--panel2);
-  color: white;
-  border: 1px solid var(--border);
-  padding: 12px;
-  border-radius: 10px;
-  width: 100%;
-  margin: 10px 0;
-}
-
-@media (max-width: 700px) {
-  .app {
-    display: block;
+@media (max-width: 600px) {
+  [data-theme] {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
   }
 
-  .sidebar {
-    width: 100%;
-    padding: 16px;
-    border-left: 0;
-    border-bottom: 1px solid var(--border);
+  [data-theme] nav {
+    padding-bottom: 12px !important;
   }
 
-  .tagline {
-    margin-bottom: 15px;
-  }
-
-  .nav-item {
-    display: inline-block;
-    width: auto;
-    margin: 2px;
-    padding: 10px;
-  }
-
-  .content {
-    padding: 20px 14px;
-  }
-
-  .cards {
-    grid-template-columns: 1fr;
+  [data-theme] nav button {
+    padding: 10px 12px !important;
   }
 }
